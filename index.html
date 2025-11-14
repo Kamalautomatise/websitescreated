@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculateur d'héritage</title>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+        background: radial-gradient(circle at top, #1f2333, #0f111a 60%);
+        font-family: "Inter", Arial, sans-serif;
+        color: #eee;
+    }
+
+    .wrapper {
+        max-width: 1200px;
+        margin: 80px auto;
+        padding: 20px;
+        display: flex;
+        justify-content: center;
+    }
+
+    .card {
+        display: flex;
+        width: 100%;
+        background: rgba(20, 22, 33, 0.9);
+        padding: 40px;
+        border-radius: 24px;
+        box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    }
+
+    /* Left panel */
+    .left {
+        flex: 1;
+        padding-right: 40px;
+        border-right: 1px solid rgba(255,255,255,0.1);
+    }
+
+    h1 {
+        font-size: 38px;
+        text-align: center;
+        font-weight: 600;
+        margin-bottom: 5px;
+    }
+
+    p.subtitle {
+        text-align: center;
+        margin-bottom: 40px;
+        color: #bbb;
+    }
+
+    label {
+        display: block;
+        font-size: 14px;
+        margin-bottom: 6px;
+        color: #aaa;
+    }
+
+    input, select {
+        width: 100%;
+        padding: 12px;
+        background: #0d0f16;
+        border: 1px solid #222;
+        color: #eee;
+        border-radius: 10px;
+        margin-bottom: 22px;
+        font-size: 16px;
+        transition: 0.2s;
+    }
+    input:focus, select:focus {
+        border-color: #6a7cff;
+    }
+
+    /* DESCRIPTION STYLE */
+    .description {
+        font-size: 16px;
+        line-height: 1.6;
+        color: #dce0ff;
+        background: rgba(15, 17, 26, 0.4);
+        border-left: 4px solid #6a7cff;
+        padding: 12px 16px;
+        border-radius: 10px;
+        margin-top: 0px;
+        margin-bottom: 20px;
+        font-weight: 500;
+    }
+
+    /* Right panel */
+    .right {
+        flex: 1.2;
+        padding-left: 40px;
+    }
+
+    .big-number {
+        font-size: 42px;
+        font-weight: 600;
+        margin-bottom: 20px;
+    }
+
+    .legend-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 16px;
+        margin-bottom: 8px;
+    }
+
+    .graph-container {
+        margin-top: 20px;
+        background: #0d0f16;
+        padding: 20px;
+        border-radius: 14px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>Calculateur d’héritage</h1>
+<p class="subtitle">Calculez instantanément le montant net reçu et les droits d’héritage.</p>
+
+<div class="wrapper">
+    <div class="card">
+
+        <!-- LEFT PANEL -->
+        <div class="left">
+            <label>Montant de la transmission (€)</label>
+            <input type="number" id="amount" placeholder="Ex : 250000">
+
+            <label>Bénéficiaire</label>
+            <select id="beneficiaire">
+                <option value="enfant">Enfant</option>
+                <option value="conjoint">Conjoint marié</option>
+                <option value="frere">Frère / Soeur</option>
+                <option value="tiers">Tiers</option>
+            </select>
+
+            <label>Type de transmission</label>
+            <select id="type">
+                <option value="succession">Succession</option>
+                <option value="donation">Donation</option>
+                <option value="assurance">Assurance-vie</option>
+                <option value="organisme">Organisme / legs caritatif</option>
+            </select>
+            <div class="description" id="desc"></div>
+        </div>
+
+        <!-- RIGHT PANEL -->
+        <div class="right">
+            <div class="big-number" id="future-value">0 €</div>
+
+            <div class="legend-row">
+                <span>Montant perçu</span>
+                <span id="net">0 €</span>
+            </div>
+
+            <div class="legend-row">
+                <span>Droits / impôts</span>
+                <span id="tax">0 €</span>
+            </div>
+
+            <div class="graph-container">
+                <canvas id="chart" width="200" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const amountInput = document.getElementById("amount");
+    const benefici = document.getElementById("beneficiaire");
+    const mode = document.getElementById("type");
+    const descDiv = document.getElementById("desc");
+
+    const netText = document.getElementById("net");
+    const taxText = document.getElementById("tax");
+    const futureText = document.getElementById("future-value");
+
+    function formatMoney(v) {
+        return v.toLocaleString("fr-FR") + " €";
+    }
+
+    // ---- PIE CHART ----
+    const ctx = document.getElementById('chart').getContext('2d');
+    let chart = new Chart(ctx, {
+        type: 'pie',
+        data: {
+            labels: ["Montant perçu", "Impôts"],
+            datasets: [{
+                data: [0, 0],
+                backgroundColor: ["rgba(100,140,255,0.25)", "rgba(255,180,90,0.3)"],
+                borderColor: ["rgba(100,140,255,1)", "rgba(255,180,90,0.9)"],
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    labels: { color: "#ddd", font: { size: 14 } },
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+
+    // ---- CALCULATOR ----
+    function calculate() {
+        let amount = parseFloat(amountInput.value) || 0;
+        let b = benefici.value;
+        let m = mode.value;
+
+        // Description dynamique
+        const descriptions = {
+            succession: `Transmission par décès : les biens sont transmis aux héritiers après le décès. Ex : succession légale, testament. Exemple : Avec un patrimoine de ${amount.toLocaleString()} €, l'héritier recevra son montant net après calcul des droits selon le barème applicable.`,
+            donation: `Transmission de son vivant : donner un bien à quelqu’un de son vivant. Ex : donation simple, donation-partage, don manuel. Exemple : Avec un montant de ${amount.toLocaleString()} €, le bénéficiaire recevra son montant net après application des abattements et du barème.`,
+            assurance: `Transmission via contrat financier : utiliser un outil comme l’assurance-vie pour transmettre des biens avec avantage fiscal. Exemple : Pour un versement de ${amount.toLocaleString()} €, le bénéficiaire percevra le montant net après imposition spécifique à l’assurance-vie.`,
+            organisme: `Transmission à des organismes : donner ses biens à une association ou œuvre caritative. Exemple : Avec un montant de ${amount.toLocaleString()} €, l’organisme recevra l’intégralité sans impôts.`
+        };
+        descDiv.textContent = descriptions[m];
+
+        let net = 0;
+        let tax = 0;
+
+        let abatt = 0;
+        if (b === "enfant") abatt = 100000;
+        if (b === "conjoint") abatt = Infinity;
+        if (b === "frere") abatt = 15932;
+        if (b === "tiers") abatt = 1594;
+
+        if (m === "succession") {
+            if (b === "conjoint") { net = amount; tax = 0; }
+            else {
+                let taxable = Math.max(0, amount - abatt);
+                if (b === "tiers") tax = taxable * 0.60;
+                else if (b === "frere") tax = taxable <= 24430 ? taxable * 0.35 : 24430 * 0.35 + (taxable - 24430) * 0.45;
+                else if (b === "enfant") {
+                    const bar = [[8072,0.05],[12109,0.10],[15932,0.15],[552324,0.20],[902838,0.30],[1805677,0.40],[Infinity,0.45]];
+                    let remain = taxable; tax = 0;
+                    bar.forEach(([limit, rate]) => {
+                        if (remain <= 0) return;
+                        let tranche = Math.min(remain, limit);
+                        tax += tranche * rate;
+                        remain -= tranche;
+                    });
+                }
+                net = amount - tax;
+            }
+        } else if (m === "donation") {
+            let taxable = Math.max(0, amount - abatt);
+            if (b === "tiers") tax = taxable * 0.60;
+            else if (b === "frere") tax = taxable <= 24430 ? taxable * 0.35 : 24430 * 0.35 + (taxable - 24430) * 0.45;
+            else if (b === "enfant") {
+                const bar = [[8072,0.05],[12109,0.10],[15932,0.15],[552324,0.20],[902838,0.30],[1805677,0.40],[Infinity,0.45]];
+                let remain = taxable; tax = 0;
+                bar.forEach(([limit, rate]) => {
+                    if (remain <= 0) return;
+                    let tranche = Math.min(remain, limit);
+                    tax += tranche * rate;
+                    remain -= tranche;
+                });
+            } else if (b === "conjoint") tax = 0;
+            net = amount - tax;
+        } else if (m === "assurance") {
+            tax = amount <= 152500 ? 0 : (amount - 152500) * 0.20;
+            net = amount - tax;
+        } else if (m === "organisme") {
+            tax = 0; net = amount;
+        }
+
+        updateDisplay(net, tax);
+    }
+
+    function updateDisplay(net, tax) {
+        netText.textContent = formatMoney(net);
+        taxText.textContent = formatMoney(tax);
+        futureText.textContent = formatMoney(net);
+
+        chart.data.datasets[0].data = [net, tax];
+        chart.update();
+    }
+
+    amountInput.addEventListener("input", calculate);
+    benefici.addEventListener("change", calculate);
+    mode.addEventListener("change", calculate);
+</script>
+</body>
+</html>
